@@ -8,7 +8,7 @@ self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
   const ours = url.origin === location.origin ||
     ["www.gstatic.com", "cdnjs.cloudflare.com"].includes(url.hostname);
-  if (e.request.method !== "GET" || !ours) return;
+  if (e.request.method !== "GET" || url.pathname.startsWith("/api/") || !ours) return;
   e.respondWith(
     fetch(e.request)
       .then(res => {
