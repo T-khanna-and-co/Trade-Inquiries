@@ -1,16 +1,12 @@
 import config from "./config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { initializeAuth, browserSessionPersistence, inMemoryPersistence, signInWithEmailAndPassword, signOut, onAuthStateChanged, updatePassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeAuth, browserSessionPersistence, signInWithEmailAndPassword, signOut, onAuthStateChanged, updatePassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const fb = initializeApp(config);
 const auth = initializeAuth(fb, { persistence: browserSessionPersistence });
-// Second, separate session used only to check the settings password
-const adminAuth = initializeAuth(initializeApp(config, "admin"), { persistence: inMemoryPersistence });
-
-// Internal account names, not real mailboxes. Keep them as they are.
+// Internal account name, not a real mailbox. Keep it as it is.
 const TEAM = "team@trade-inquiries.app"; // its password is the PIN
-const ADMIN = "settings@trade-inquiries.app"; // its password is the settings password
 const db = initializeFirestore(fb, { localCache: persistentLocalCache() });
 const col = collection(db, "leads");
 
@@ -69,21 +65,42 @@ function tab(settings) {
   $("tabLeads").setAttribute("aria-pressed", !settings);
   $("tabSettings").setAttribute("aria-pressed", settings);
   $("pinForm").reset();
+  $("gateForm").reset();
+  // Settings locks again every time you switch tabs
+  $("gateForm").hidden = false;
+  $("pinForm").hidden = true;
+  $("gateMsg").textContent = "";
   $("pinMsg").textContent = "";
 }
 $("tabLeads").onclick = () => tab(false);
 $("tabSettings").onclick = () => tab(true);
+
+$("gateForm").onsubmit = async e => {
+  e.preventDefault();
+  const msg = t => $("gateMsg").textContent = t;
+  try {
+    const res = await fetch("/api/unlock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: e.target.elements.password.value })
+    });
+    if (res.status === 401) return msg("Wrong settings password.");
+    if (!res.ok) return msg("Settings is not set up. Check SETTINGS_PASSWORD in Vercel and redeploy.");
+    $("gateForm").reset();
+    $("gateForm").hidden = true;
+    $("pinForm").hidden = false;
+  } catch (err) {
+    msg("No connection. Try again when online.");
+  }
+};
 
 $("pinForm").onsubmit = async e => {
   e.preventDefault();
   const f = e.target.elements;
   const msg = t => $("pinMsg").textContent = t;
   if (f.next.value !== f.repeat.value) return msg("The new PINs do not match.");
-  let step = "Wrong settings password.";
+  let step = "Wrong current PIN.";
   try {
-    await signInWithEmailAndPassword(adminAuth, ADMIN, f.password.value);
-    await signOut(adminAuth);
-    step = "Wrong current PIN.";
     await signInWithEmailAndPassword(auth, TEAM, f.current.value);
     step = "Could not change the PIN.";
     await updatePassword(auth.currentUser, f.next.value);
