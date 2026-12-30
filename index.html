@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade Inquiries</title>
+<meta name="theme-color" content="#17233c">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef2f6;--card:#fff;--ink:#17233c;--mute:#5d6980;--line:#d5dce6;--blue:#2b4acb;--due:#a86500}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1626;--card:#19223a;--ink:#e8edf7;--mute:#9ba7bf;--line:#2e3a57;--blue:#7d97ff;--due:#f0b13a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Anek Latin",system-ui,sans-serif}
+main,header{max-width:900px;margin:auto;padding:12px}
+header{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+h1{margin:0 auto 0 0;font-size:1.5rem}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+button{cursor:pointer}
+.primary{background:var(--blue);border-color:var(--blue);color:var(--card);font-weight:700}
+:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
+#pipe{display:flex;overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:8px}
+#pipe button{flex:1;border:0;border-bottom:4px solid transparent;border-radius:0;white-space:nowrap}
+#pipe b{display:block;font-size:1.6rem}
+#pipe button[aria-pressed=true]{border-bottom-color:var(--blue)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.filters input{flex:1;min-width:180px}
+.lead{background:var(--card);border-bottom:1px solid var(--line);padding:12px;display:grid;grid-template-columns:1fr auto;gap:4px 12px}
+.lead strong{font-size:1.1rem}
+.lead small{color:var(--mute);display:block}
+.lead .due{color:var(--due);font-weight:700}
+.acts{display:flex;gap:6px;flex-direction:column}
+.acts a,.acts button{border:1px solid var(--line);border-radius:6px;padding:4px 10px;text-align:center;text-decoration:none;color:var(--blue)}
+dialog{width:min(560px,94vw);border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+form{display:grid;gap:10px}
+label{display:grid;gap:3px;font-size:.9rem;color:var(--mute)}
+label>*{color:var(--ink);font-size:1rem}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.row{display:flex;gap:8px;justify-content:flex-end}
+#del{margin-right:auto}
+#login{max-width:340px;margin:12vh auto;padding:12px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<section id="login" hidden>
+  <h1>Trade Inquiries</h1>
+  <form id="loginForm">
+    <label>Email<input name="email" type="email" required autocomplete="username"></label>
+    <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+    <button class="primary">Sign in</button>
+    <div id="loginMsg" role="alert"></div>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <h1>Trade Inquiries</h1>
+    <button id="add" class="primary">Add lead</button>
+    <button id="imp">Import CSV</button>
+    <button id="exp">Export CSV</button>
+    <button id="out">Sign out</button>
+    <input id="file" type="file" accept=".csv" hidden>
+  </header>
+  <main>
+    <nav id="pipe" aria-label="Filter by status"></nav>
+    <div class="filters">
+      <input id="q" type="search" placeholder="Search name, company, phone, product">
+      <select id="fSource"><option value="">All sources</option></select>
+      <label><select id="fDue"><option value="">Any follow-up</option><option value="due">Due today or overdue</option></select></label>
+    </div>
+    <div id="list"></div>
+  </main>
+</div>
+
+<dialog id="dlg">
+  <form id="leadForm">
+    <label>Paste the inquiry message here to fill phone and email
+      <textarea id="paste" rows="2"></textarea></label>
+    <div class="two">
+      <label>Buyer name<input name="name" required></label>
+      <label>Company<input name="company"></label>
+      <label>Phone<input name="phone" type="tel"></label>
+      <label>Email<input name="email" type="email"></label>
+      <label>City<input name="city"></label>
+      <label>Product<input name="product"></label>
+      <label>Quantity<input name="qty"></label>
+      <label>Source<select name="source"></select></label>
+      <label>Status<select name="status"></select></label>
+      <label>Follow up on<input name="followUp" type="date"></label>
+      <label>Inquiry date<input name="date" type="date" required></label>
+      <label>Handled by<input name="owner"></label>
+    </div>
+    <label>Notes<textarea name="notes" rows="4"></textarea></label>
+    <small id="meta"></small>
+    <div class="row">
+      <button type="button" id="del">Delete</button>
+      <button type="button" id="cancel">Cancel</button>
+      <button class="primary">Save lead</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
