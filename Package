@@ -1,0 +1,5 @@
+{
+  "name": "trade-inquiries",
+  "private": true,
+  "dependencies": { "firebase-admin": "^12.7.0" }
+}
