@@ -1,13 +1,3 @@
-import config from "./config.js";
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { initializeAuth, inMemoryPersistence, signInWithCustomToken, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { initializeFirestore, persistentLocalCache, collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
-const fb = initializeApp(config);
-const auth = initializeAuth(fb, { persistence: inMemoryPersistence });
-const db = initializeFirestore(fb, { localCache: persistentLocalCache() });
-const col = collection(db, "leads");
-
 const STATUS = ["New", "Contacted", "Quoted", "Won", "Lost"];
 const SOURCES = ["IndiaMART", "TradeIndia", "ExportersIndia", "JustDial", "Website", "Referral", "Other"];
 const FIELDS = ["name", "company", "phone", "email", "city", "product", "qty", "source", "status", "followUp", "date", "owner", "notes"];
@@ -15,57 +5,80 @@ const FIELDS = ["name", "company", "phone", "email", "city", "product", "qty", "
 const $ = id => document.getElementById(id);
 const form = $("leadForm");
 const el = form.elements;
-let leads = [], editing = null, status = "", stop = null;
+let leads = [], editing = null, status = "", token = "", settingsPassword = "";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const digits = p => String(p || "").replace(/\D/g, "");
 const last10 = p => digits(p).slice(-10);
 const open = l => l.status !== "Won" && l.status !== "Lost";
-const fail = e => alert("Could not save: " + e.message);
 
 const options = list => list.map(v => `<option>${v}</option>`).join("");
 el.source.innerHTML = options(SOURCES);
 el.status.innerHTML = options(STATUS);
 $("fSource").insertAdjacentHTML("beforeend", options(SOURCES));
 
-onAuthStateChanged(auth, user => {
-  $("login").hidden = !!user;
-  $("app").hidden = !user;
-  stop?.();
-  leads = [];
-  render();
-  if (!user) return;
-  stop = onSnapshot(col, snap => {
-    leads = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-      .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-    render();
-  }, e => alert("Could not load leads: " + e.message));
-});
-
-const post = (url, body) => fetch(url, {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(body)
-});
 const why = s => s === 429 ? "Too many wrong tries. Wait 15 minutes."
   : s === 401 ? "Wrong PIN."
-  : "Server setup problem. Check the logs in Vercel.";
-let settingsPassword = "";
+  : s === 403 ? "Wrong settings password."
+  : s ? "Server setup problem. Check the logs in Vercel."
+  : "No connection. Try again when online.";
+
+async function api(action, body = {}) {
+  const res = await fetch("/api/app", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, token, ...body })
+  });
+  if (res.status === 440) lock();
+  if (!res.ok) throw Object.assign(new Error(), { status: res.status });
+  return res.json();
+}
+
+async function load() {
+  if (!token) return;
+  const data = await api("list");
+  if (!token) return; // locked while loading
+  leads = data.leads.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  render();
+}
+
+async function save(action, body) {
+  try {
+    await api(action, body);
+    await load();
+    return true;
+  } catch (e) {
+    alert("Could not save. " + why(e.status));
+    return false;
+  }
+}
+
+function lock() {
+  token = "";
+  leads = [];
+  tab(false);
+  $("dlg").close();
+  render();
+  $("app").hidden = true;
+  $("login").hidden = false;
+}
 
 $("loginForm").onsubmit = async e => {
   e.preventDefault();
   try {
-    const res = await post("/api/pin", { pin: e.target.elements.pin.value });
-    if (!res.ok) return $("loginMsg").textContent = why(res.status);
-    await signInWithCustomToken(auth, (await res.json()).token);
+    token = (await api("login", { pin: e.target.elements.pin.value })).token;
     e.target.reset();
     $("loginMsg").textContent = "";
+    $("login").hidden = true;
+    $("app").hidden = false;
+    await load();
   } catch (err) {
-    $("loginMsg").textContent = "Could not unlock. Check your connection and config.js.";
+    $("loginMsg").textContent = why(err.status);
   }
 };
-$("out").onclick = () => { tab(false); signOut(auth); };
+$("out").onclick = lock;
+setInterval(() => { if (!document.hidden) load().catch(() => {}); }, 15000);
 
 function tab(settings) {
   $("leadsView").hidden = settings;
@@ -86,18 +99,15 @@ $("tabSettings").onclick = () => tab(true);
 
 $("gateForm").onsubmit = async e => {
   e.preventDefault();
-  const msg = t => $("gateMsg").textContent = t;
+  const password = e.target.elements.password.value;
   try {
-    const password = e.target.elements.password.value;
-    const res = await post("/api/unlock", { password });
-    if (res.status === 401) return msg("Wrong settings password.");
-    if (!res.ok) return msg("Settings is not set up. Check SETTINGS_PASSWORD in Vercel and redeploy.");
+    await api("unlock", { password });
     settingsPassword = password;
-    $("gateForm").reset();
+    e.target.reset();
     $("gateForm").hidden = true;
     $("pinForm").hidden = false;
   } catch (err) {
-    msg("No connection. Try again when online.");
+    $("gateMsg").textContent = why(err.status);
   }
 };
 
@@ -107,12 +117,11 @@ $("pinForm").onsubmit = async e => {
   const msg = t => $("pinMsg").textContent = t;
   if (f.next.value !== f.repeat.value) return msg("The new PINs do not match.");
   try {
-    const res = await post("/api/pin", { pin: f.current.value, next: f.next.value, password: settingsPassword });
-    if (!res.ok) return msg(res.status === 401 ? "Wrong current PIN." : why(res.status));
+    token = (await api("changepin", { pin: f.current.value, next: f.next.value, password: settingsPassword })).token;
     e.target.reset();
     msg("PIN changed. Tell your senior the new PIN.");
   } catch (err) {
-    msg("No connection. Try again when online.");
+    msg(why(err.status));
   }
 };
 
@@ -181,20 +190,17 @@ $("paste").oninput = e => {
 
 const stamp = () => ({ updatedAt: Date.now() });
 
-// Writes are not awaited, so saving also works offline and syncs later.
-form.onsubmit = e => {
+form.onsubmit = async e => {
   e.preventDefault();
   const data = { ...Object.fromEntries(FIELDS.map(k => [k, el[k].value.trim()])), ...stamp() };
   const p = last10(data.phone);
   const dup = p && leads.find(l => l.id !== editing?.id && last10(l.phone) === p);
   if (dup && !confirm(`This phone number is already on a lead (${dup.name}). Save anyway?`)) return;
-  (editing ? updateDoc(doc(col, editing.id), data) : addDoc(col, data)).catch(fail);
-  $("dlg").close();
+  const ok = editing ? await save("update", { id: editing.id, lead: data }) : await save("add", { leads: [data] });
+  if (ok) $("dlg").close();
 };
-$("del").onclick = () => {
-  if (!confirm("Delete this lead for everyone?")) return;
-  deleteDoc(doc(col, editing.id)).catch(fail);
-  $("dlg").close();
+$("del").onclick = async () => {
+  if (confirm("Delete this lead for everyone?") && await save("delete", { id: editing.id })) $("dlg").close();
 };
 
 $("exp").onclick = () => {
@@ -238,7 +244,7 @@ $("file").onchange = e => {
     header: true,
     skipEmptyLines: true,
     transformHeader: h => h.toLowerCase().replace(/[^a-z]/g, ""),
-    complete: ({ data }) => {
+    complete: async ({ data }) => {
       const seen = new Set(leads.map(l => last10(l.phone) + "|" + l.date + "|" + l.product));
       const add = [];
       for (const row of data) {
@@ -252,14 +258,12 @@ $("file").onchange = e => {
         const key = last10(l.phone) + "|" + l.date + "|" + l.product;
         if (l.name && !seen.has(key)) { seen.add(key); add.push({ ...l, ...stamp() }); }
       }
-      for (let i = 0; i < add.length; i += 400) {
-        const batch = writeBatch(db);
-        add.slice(i, i + 400).forEach(l => batch.set(doc(col), l));
-        batch.commit().catch(fail);
-      }
-      alert(`Imported ${add.length} leads. Skipped ${data.length - add.length} duplicate or empty rows.`);
+      const done = !add.length || await save("add", { leads: add });
+      if (done) alert(`Imported ${add.length} leads. Skipped ${data.length - add.length} duplicate or empty rows.`);
     }
   });
 };
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+
+$("login").hidden = false;
