@@ -1,12 +1,10 @@
 import config from "./config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { initializeAuth, browserSessionPersistence, signInWithEmailAndPassword, signOut, onAuthStateChanged, updatePassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeAuth, browserSessionPersistence, signInWithCustomToken, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const fb = initializeApp(config);
 const auth = initializeAuth(fb, { persistence: browserSessionPersistence });
-// Internal account name, not a real mailbox. Keep it as it is.
-const TEAM = "team@trade-inquiries.app"; // its password is the PIN
 const db = initializeFirestore(fb, { localCache: persistentLocalCache() });
 const col = collection(db, "leads");
 
@@ -45,16 +43,26 @@ onAuthStateChanged(auth, user => {
   }, e => alert("Could not load leads: " + e.message));
 });
 
+const post = (url, body) => fetch(url, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body)
+});
+const why = s => s === 429 ? "Too many wrong tries. Wait 15 minutes."
+  : s === 401 ? "Wrong PIN."
+  : "Server setup problem. Check the logs in Vercel.";
+let settingsPassword = "";
+
 $("loginForm").onsubmit = async e => {
   e.preventDefault();
   try {
-    await signInWithEmailAndPassword(auth, TEAM, e.target.elements.pin.value);
+    const res = await post("/api/pin", { pin: e.target.elements.pin.value });
+    if (!res.ok) return $("loginMsg").textContent = why(res.status);
+    await signInWithCustomToken(auth, (await res.json()).token);
     e.target.reset();
     $("loginMsg").textContent = "";
   } catch (err) {
-    $("loginMsg").textContent = err.code === "auth/too-many-requests" ? "Too many tries. Wait a while and try again."
-      : err.code === "auth/invalid-credential" ? "Wrong PIN."
-      : "Could not unlock: " + err.code;
+    $("loginMsg").textContent = "Could not unlock. Check your connection and config.js.";
   }
 };
 $("out").onclick = () => { tab(false); signOut(auth); };
@@ -64,6 +72,7 @@ function tab(settings) {
   $("settingsView").hidden = !settings;
   $("tabLeads").setAttribute("aria-pressed", !settings);
   $("tabSettings").setAttribute("aria-pressed", settings);
+  settingsPassword = "";
   $("pinForm").reset();
   $("gateForm").reset();
   // Settings locks again every time you switch tabs
@@ -79,13 +88,11 @@ $("gateForm").onsubmit = async e => {
   e.preventDefault();
   const msg = t => $("gateMsg").textContent = t;
   try {
-    const res = await fetch("/api/unlock", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: e.target.elements.password.value })
-    });
+    const password = e.target.elements.password.value;
+    const res = await post("/api/unlock", { password });
     if (res.status === 401) return msg("Wrong settings password.");
     if (!res.ok) return msg("Settings is not set up. Check SETTINGS_PASSWORD in Vercel and redeploy.");
+    settingsPassword = password;
     $("gateForm").reset();
     $("gateForm").hidden = true;
     $("pinForm").hidden = false;
@@ -99,15 +106,13 @@ $("pinForm").onsubmit = async e => {
   const f = e.target.elements;
   const msg = t => $("pinMsg").textContent = t;
   if (f.next.value !== f.repeat.value) return msg("The new PINs do not match.");
-  let step = "Wrong current PIN.";
   try {
-    await signInWithEmailAndPassword(auth, TEAM, f.current.value);
-    step = "Could not change the PIN.";
-    await updatePassword(auth.currentUser, f.next.value);
+    const res = await post("/api/pin", { pin: f.current.value, next: f.next.value, password: settingsPassword });
+    if (!res.ok) return msg(res.status === 401 ? "Wrong current PIN." : why(res.status));
     e.target.reset();
     msg("PIN changed. Tell your senior the new PIN.");
   } catch (err) {
-    msg(`${step} (${err.code})`);
+    msg("No connection. Try again when online.");
   }
 };
 
