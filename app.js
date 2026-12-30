@@ -1,10 +1,16 @@
 import config from "./config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { initializeAuth, browserSessionPersistence, inMemoryPersistence, signInWithEmailAndPassword, signOut, onAuthStateChanged, updatePassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const fb = initializeApp(config);
-const auth = getAuth(fb);
+const auth = initializeAuth(fb, { persistence: browserSessionPersistence });
+// Second, separate session used only to check the settings password
+const adminAuth = initializeAuth(initializeApp(config, "admin"), { persistence: inMemoryPersistence });
+
+// Internal account names, not real mailboxes. Keep them as they are.
+const TEAM = "team@trade-inquiries.app"; // its password is the PIN
+const ADMIN = "settings@trade-inquiries.app"; // its password is the settings password
 const db = initializeFirestore(fb, { localCache: persistentLocalCache() });
 const col = collection(db, "leads");
 
@@ -45,16 +51,48 @@ onAuthStateChanged(auth, user => {
 
 $("loginForm").onsubmit = async e => {
   e.preventDefault();
-  const f = e.target.elements;
   try {
-    await signInWithEmailAndPassword(auth, f.email.value, f.password.value);
+    await signInWithEmailAndPassword(auth, TEAM, e.target.elements.pin.value);
     e.target.reset();
     $("loginMsg").textContent = "";
   } catch (err) {
-    $("loginMsg").textContent = "Sign in failed. Check your email, password and config.js.";
+    $("loginMsg").textContent = err.code === "auth/too-many-requests" ? "Too many tries. Wait a while and try again."
+      : err.code === "auth/invalid-credential" ? "Wrong PIN."
+      : "Could not unlock: " + err.code;
   }
 };
-$("out").onclick = () => signOut(auth);
+$("out").onclick = () => { tab(false); signOut(auth); };
+
+function tab(settings) {
+  $("leadsView").hidden = settings;
+  $("settingsView").hidden = !settings;
+  $("tabLeads").setAttribute("aria-pressed", !settings);
+  $("tabSettings").setAttribute("aria-pressed", settings);
+  $("pinForm").reset();
+  $("pinMsg").textContent = "";
+}
+$("tabLeads").onclick = () => tab(false);
+$("tabSettings").onclick = () => tab(true);
+
+$("pinForm").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target.elements;
+  const msg = t => $("pinMsg").textContent = t;
+  if (f.next.value !== f.repeat.value) return msg("The new PINs do not match.");
+  let step = "Wrong settings password.";
+  try {
+    await signInWithEmailAndPassword(adminAuth, ADMIN, f.password.value);
+    await signOut(adminAuth);
+    step = "Wrong current PIN.";
+    await signInWithEmailAndPassword(auth, TEAM, f.current.value);
+    step = "Could not change the PIN.";
+    await updatePassword(auth.currentUser, f.next.value);
+    e.target.reset();
+    msg("PIN changed. Tell your senior the new PIN.");
+  } catch (err) {
+    msg(`${step} (${err.code})`);
+  }
+};
 
 function render() {
   const count = s => leads.filter(l => !s || l.status === s).length;
@@ -100,7 +138,7 @@ function show(lead) {
   if (lead) FIELDS.forEach(k => el[k].value = lead[k] || "");
   else el.date.value = today();
   $("del").hidden = !lead;
-  $("meta").textContent = lead?.updatedBy ? `Last updated by ${lead.updatedBy} on ${new Date(lead.updatedAt).toLocaleString("en-IN")}` : "";
+  $("meta").textContent = lead?.updatedAt ? `Last updated on ${new Date(lead.updatedAt).toLocaleString("en-IN")}` : "";
   $("dlg").showModal();
 }
 $("add").onclick = () => show(null);
@@ -119,7 +157,7 @@ $("paste").oninput = e => {
   if (!el.notes.value || el.notes.value === t.slice(0, -1)) el.notes.value = t;
 };
 
-const stamp = () => ({ updatedBy: auth.currentUser.email, updatedAt: Date.now() });
+const stamp = () => ({ updatedAt: Date.now() });
 
 // Writes are not awaited, so saving also works offline and syncs later.
 form.onsubmit = e => {
