@@ -21,7 +21,30 @@ const sign = (exp, row) => createHmac("sha256", process.env.SUPABASE_SECRET_KEY)
   .update(`${exp}.${row.hash || process.env.APP_PIN}`).digest("hex");
 const pass = row => { const exp = Date.now() + 12 * 3600000; return `${exp}.${sign(exp, row)}`; };
 
+const VARS = ["APP_PIN", "SETTINGS_PASSWORD", "SUPABASE_URL", "SUPABASE_SECRET_KEY"];
+
+// Open /api/app in the browser to see what is wrong. It never shows any values.
+async function check() {
+  const out = {};
+  for (const k of VARS) out[k] = process.env[k] ? "set" : "MISSING";
+  if (Object.values(out).includes("MISSING")) return out;
+  out.pinFormat = /^\d{6,}$/.test(process.env.APP_PIN) ? "ok" : "must be 6 or more digits only, no quotes";
+  out.urlFormat = /^https:\/\/[a-z0-9]+\.supabase\.co\/?$/.test(process.env.SUPABASE_URL) ? "ok" : "should be https://yourproject.supabase.co";
+  try {
+    const [row] = await db("app_pin?id=eq.1");
+    await db("leads?select=id&limit=1");
+    out.supabase = row ? "ok" : "row missing: run the insert line in supabase.sql";
+    if (row?.hash) out.pinInUse = "the PIN changed in Settings, not APP_PIN";
+    if (row && Date.parse(row.until) > Date.now()) out.locked = "yes, wait 15 minutes";
+  } catch (e) {
+    out.supabase = String(e.cause?.code || e.message).slice(0, 200);
+  }
+  return out;
+}
+
 module.exports = async (req, res) => {
+  for (const k of VARS) if (process.env[k]) process.env[k] = process.env[k].trim();
+  if (req.method === "GET") return res.json(await check());
   if (req.method !== "POST") return res.status(405).end();
   try {
     for (const k of ["APP_PIN", "SETTINGS_PASSWORD", "SUPABASE_URL", "SUPABASE_SECRET_KEY"])
