@@ -1,0 +1,45 @@
+// Checks and changes the PIN on the server. No email accounts are used.
+const { initializeApp, cert, getApps } = require("firebase-admin/app");
+const { getAuth } = require("firebase-admin/auth");
+const { getFirestore } = require("firebase-admin/firestore");
+const { scryptSync, createHash, randomBytes, timingSafeEqual } = require("crypto");
+
+const sha = s => createHash("sha256").update(String(s)).digest();
+const same = (a, b) => timingSafeEqual(sha(a), sha(b));
+const scrypt = (pin, salt) => scryptSync(String(pin), salt, 32).toString("hex");
+
+module.exports = async (req, res) => {
+  if (req.method !== "POST") return res.status(405).end();
+  try {
+    const { APP_PIN, SETTINGS_PASSWORD, FIREBASE_SERVICE_ACCOUNT } = process.env;
+    if (!APP_PIN || !SETTINGS_PASSWORD || !FIREBASE_SERVICE_ACCOUNT) throw new Error("Missing environment variable");
+    if (!getApps().length) initializeApp({ credential: cert(JSON.parse(FIREBASE_SERVICE_ACCOUNT)) });
+
+    const { pin, next, password } = req.body || {};
+    const changing = next !== undefined;
+    if (changing && !same(password, SETTINGS_PASSWORD)) return res.status(403).end();
+    if (changing && !/^\d{6,}$/.test(next)) return res.status(400).end();
+
+    const db = getFirestore();
+    const ref = db.doc("private/pin"); // browsers cannot read this
+    // A transaction, so that parallel guesses are all counted
+    const status = await db.runTransaction(async t => {
+      const d = (await t.get(ref)).data() || {};
+      if (d.until > Date.now()) return 429;
+      const ok = d.hash ? same(scrypt(pin, d.salt), d.hash) : same(pin, APP_PIN);
+      if (!ok) {
+        const fails = (d.fails || 0) + 1;
+        t.set(ref, fails >= 5 ? { fails: 0, until: Date.now() + 15 * 60000 } : { fails }, { merge: true });
+        return 401;
+      }
+      const salt = changing ? randomBytes(16).toString("hex") : null;
+      t.set(ref, changing ? { fails: 0, salt, hash: scrypt(next, salt) } : { fails: 0 }, { merge: true });
+      return 200;
+    });
+    if (status !== 200) return res.status(status).end();
+    res.status(200).json({ token: await getAuth().createCustomToken("team") });
+  } catch (e) {
+    console.error(e);
+    res.status(500).end();
+  }
+};
