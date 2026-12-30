@@ -1,0 +1,12 @@
+// Runs on Vercel's server. SETTINGS_PASSWORD never reaches the browser.
+const { createHash, timingSafeEqual } = require("crypto");
+const hash = s => createHash("sha256").update(String(s)).digest();
+
+module.exports = async (req, res) => {
+  if (req.method !== "POST") return res.status(405).end();
+  const secret = process.env.SETTINGS_PASSWORD;
+  if (!secret) return res.status(500).end();
+  if (timingSafeEqual(hash(req.body?.password), hash(secret))) return res.status(204).end();
+  await new Promise(r => setTimeout(r, 1000)); // slows down guessing
+  res.status(401).end();
+};
