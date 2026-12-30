@@ -39,6 +39,9 @@ label>*{color:var(--ink);font-size:1rem}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
 .row{display:flex;gap:8px;justify-content:flex-end}
 #del{margin-right:auto}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tabs [aria-pressed=true]{border-color:var(--blue);font-weight:700}
+#pinForm{max-width:340px}
 #login{max-width:340px;margin:12vh auto;padding:12px}
 [hidden]{display:none!important}
 </style>
@@ -47,9 +50,8 @@ label>*{color:var(--ink);font-size:1rem}
 <section id="login" hidden>
   <h1>Trade Inquiries</h1>
   <form id="loginForm">
-    <label>Email<input name="email" type="email" required autocomplete="username"></label>
-    <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
-    <button class="primary">Sign in</button>
+    <label>Enter PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6,}" title="6 or more digits" required autocomplete="off"></label>
+    <button class="primary">Unlock</button>
     <div id="loginMsg" role="alert"></div>
   </form>
 </section>
@@ -60,10 +62,15 @@ label>*{color:var(--ink);font-size:1rem}
     <button id="add" class="primary">Add lead</button>
     <button id="imp">Import CSV</button>
     <button id="exp">Export CSV</button>
-    <button id="out">Sign out</button>
+    <button id="out">Lock</button>
     <input id="file" type="file" accept=".csv" hidden>
   </header>
   <main>
+    <div class="tabs">
+      <button id="tabLeads" aria-pressed="true">Leads</button>
+      <button id="tabSettings" aria-pressed="false">Settings</button>
+    </div>
+    <section id="leadsView">
     <nav id="pipe" aria-label="Filter by status"></nav>
     <div class="filters">
       <input id="q" type="search" placeholder="Search name, company, phone, product">
@@ -71,6 +78,18 @@ label>*{color:var(--ink);font-size:1rem}
       <label><select id="fDue"><option value="">Any follow-up</option><option value="due">Due today or overdue</option></select></label>
     </div>
     <div id="list"></div>
+    </section>
+    <section id="settingsView" hidden>
+      <h2>Change PIN</h2>
+      <form id="pinForm">
+        <label>Settings password<input name="password" type="password" required autocomplete="off"></label>
+        <label>Current PIN<input name="current" type="password" inputmode="numeric" required autocomplete="off"></label>
+        <label>New PIN (6 or more digits)<input name="next" type="password" inputmode="numeric" pattern="[0-9]{6,}" required autocomplete="new-password"></label>
+        <label>Repeat new PIN<input name="repeat" type="password" inputmode="numeric" required autocomplete="new-password"></label>
+        <button class="primary">Change PIN</button>
+        <div id="pinMsg" role="status"></div>
+      </form>
+    </section>
   </main>
 </div>
 
