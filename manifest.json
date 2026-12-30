@@ -1,0 +1,9 @@
+{
+  "name": "Trade Inquiries",
+  "short_name": "Inquiries",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#080f20",
+  "theme_color": "#1a56db",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

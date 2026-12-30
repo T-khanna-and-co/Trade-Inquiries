@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trade Inquiries</title>
+<meta name="theme-color" content="#1a56db">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="light">
+
+<div id="PIN">
+  <div class="logo big">T</div>
+  <div class="ptitle">Trade Inquiries</div>
+  <div class="psub">Lead Manager · Private</div>
+  <div id="dots"><i></i><i></i><i></i><i></i></div>
+  <div id="perr" role="alert"></div>
+  <div id="pad"></div>
+</div>
+
+<div id="APP" hidden>
+  <header>
+    <div class="logo">T</div>
+    <div class="hname">Trade Inquiries<small>Lead Manager</small></div>
+    <div id="stats"></div>
+    <button class="hbtn" id="theme" title="Dark / light">☀</button>
+    <button class="hbtn" id="lock" title="Lock">🔒</button>
+  </header>
+
+  <nav>
+    <button id="new" class="new">+ New Lead</button>
+    <button id="tLeads" class="tab on">Leads</button>
+    <button id="tSet" class="tab">Settings</button>
+  </nav>
+
+  <main>
+    <section id="vLeads">
+      <input id="q" class="fi" type="search" placeholder="Search name, company, phone, product">
+      <div id="chips"></div>
+      <div id="list"></div>
+    </section>
+
+    <section id="vSet" hidden>
+      <h3>Change PIN</h3>
+      <form id="pinForm" class="box">
+        <input class="fi" name="pass" type="password" placeholder="Settings password" required>
+        <input class="fi" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="New 4 digit PIN" required>
+        <input class="fi" name="pin2" type="password" inputmode="numeric" maxlength="4" placeholder="Repeat new PIN" required>
+        <button class="btnp">Change PIN</button>
+      </form>
+      <h3>Change settings password</h3>
+      <form id="passForm" class="box">
+        <input class="fi" name="old" type="password" placeholder="Current password" required>
+        <input class="fi" name="pass" type="password" minlength="4" placeholder="New password" required>
+        <button class="btnp">Change password</button>
+      </form>
+      <h3>Data</h3>
+      <div class="box">
+        <button class="btns" id="exp">Export CSV (backup)</button>
+        <button class="btns" id="imp">Import CSV</button>
+        <input type="file" id="file" accept=".csv" hidden>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="dlg">
+  <form id="leadForm">
+    <h2 id="ftitle"></h2>
+    <div class="two">
+      <label>Buyer name *<input class="fi" name="name" required></label>
+      <label>Company<input class="fi" name="company"></label>
+      <label>Phone<input class="fi" name="phone" type="tel"></label>
+      <label>Email<input class="fi" name="email" type="email"></label>
+      <label>City<input class="fi" name="city"></label>
+      <label>Product<input class="fi" name="product"></label>
+      <label>Quantity<input class="fi" name="qty"></label>
+      <label>Source<select class="fi" name="source"></select></label>
+      <label>Status<select class="fi" name="status"></select></label>
+      <label>Inquiry date<input class="fi" name="date" type="date" required></label>
+      <label>Follow up on<input class="fi" name="followUp" type="date"></label>
+    </div>
+    <label>Notes<textarea class="fi" name="notes" rows="3"></textarea></label>
+    <div class="row">
+      <button type="button" class="btnd" id="del">Delete</button>
+      <button type="button" class="btns" id="cancel">Cancel</button>
+      <button class="btnp">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
