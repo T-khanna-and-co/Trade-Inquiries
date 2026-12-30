@@ -41,7 +41,7 @@ label>*{color:var(--ink);font-size:1rem}
 #del{margin-right:auto}
 .tabs{display:flex;gap:8px;margin-bottom:12px}
 .tabs [aria-pressed=true]{border-color:var(--blue);font-weight:700}
-#pinForm{max-width:340px}
+#gateForm,#pinForm{max-width:340px}
 #login{max-width:340px;margin:12vh auto;padding:12px}
 [hidden]{display:none!important}
 </style>
@@ -80,9 +80,13 @@ label>*{color:var(--ink);font-size:1rem}
     <div id="list"></div>
     </section>
     <section id="settingsView" hidden>
-      <h2>Change PIN</h2>
-      <form id="pinForm">
+      <form id="gateForm">
         <label>Settings password<input name="password" type="password" required autocomplete="off"></label>
+        <button class="primary">Open settings</button>
+        <div id="gateMsg" role="alert"></div>
+      </form>
+      <form id="pinForm" hidden>
+        <h2>Change PIN</h2>
         <label>Current PIN<input name="current" type="password" inputmode="numeric" required autocomplete="off"></label>
         <label>New PIN (6 or more digits)<input name="next" type="password" inputmode="numeric" pattern="[0-9]{6,}" required autocomplete="new-password"></label>
         <label>Repeat new PIN<input name="repeat" type="password" inputmode="numeric" required autocomplete="new-password"></label>
